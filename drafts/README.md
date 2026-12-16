@@ -1,0 +1,25 @@
+# Drafts
+
+Working drafts. Nothing here has been submitted anywhere, and nothing here is an official THORChain or Coinbase document.
+
+| Draft | What it is | Status |
+| --- | --- | --- |
+| `skill/thorchain-swap-handoff/SKILL.md` | An agent skill that takes a user from "I want to swap" to the approve screen in their own wallet. It sits beside the four skills swap.thorchain.org already publishes (overview, quotes, pools, memoless) and covers the step they leave out. | Written. Not reviewed by the THORChain team. |
+| `coinbase-plugin/thorchain.md` | A plugin spec for the Coinbase Wallet MCP skill, so an assistant connected to a Coinbase Wallet can build a THORChain swap and get one approval for it. | Written to Coinbase's plugin spec. Blocked: see below. |
+
+## What blocks the Coinbase plugin
+
+Coinbase Wallet accounts are smart contract accounts. THORChain's MCP server warns against signing a swap from one: a refund goes to the address that signs, and native coin payouts carry limited gas. Nobody has tested what THORChain records as the sender when the deposit comes from such an account, or whether a refund or a native payout arrives. Until that test is done with small amounts, the plugin stays a draft.
+
+## Where each would go
+
+- The skill: a pull request to `github.com/thorchain/swap.thorchain`, added to `src/lib/agent/skills.ts`, which serves skills at `/.well-known/agent-skills/<name>/SKILL.md`.
+- The plugin: a pull request adding one file to Coinbase's skills repository. Coinbase's docs name the folder two ways (`skills/wallet-mcp/plugins/` in `github.com/coinbase/agents`, and `skills/base-mcp/plugins/` in the plugin spec), so the path needs checking against the repository on the day.
+
+Both are public and under a person's name, so both wait for a yes from Randy.
+
+## Checked against
+
+- The live output of `prepare_swap` on December 16, 2026 (field names, transaction order, warnings).
+- Coinbase's Wallet MCP plugin specification and custom plugin guide at docs.cdp.coinbase.com (stored copy dated October 27, 2026 for the spec).
+- The skills in `src/lib/agent/skills.ts` of `github.com/thorchain/swap.thorchain`.

@@ -25,3 +25,7 @@ A person asks their AI agent for a swap. The agent hands back one link. The link
 - `app.js`: the flow (price, connect, prepare, check, approve)
 - `tx.js`: builds the two wallet transactions
 - `test.js`: checks `tx.js` against transactions built by THORChain's own MCP server (`node test.js`)
+
+## Drafts
+
+The `drafts` folder holds a draft agent skill and a draft Coinbase Wallet plugin. Neither has been submitted anywhere. See `drafts/README.md`.
