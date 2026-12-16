@@ -11,7 +11,7 @@ A person asks their AI agent for a swap. The agent hands back one link. The link
 - The link carries the pair and the amount only. It never carries a receiving address.
 - The receiving address comes from the connected wallet, or from what the person types on the page.
 - The page refuses to continue unless the swap THORChain returns pays that address.
-- The deposit address and router must match a second, independent THORChain node, and the chain must be open.
+- The router contract must be the one written in `tx.js`. The deposit address and router must also match independent THORChain nodes run by other companies (Keplr, ShapeShift, THORWallet). At least two must answer, every one that answers must agree, and the chain must be open. Otherwise the page stops.
 - The token permission is for the exact amount, never unlimited.
 - Limited to USDC or USDT, 25 per swap, from Ethereum, Base, Avalanche or BNB Chain.
 

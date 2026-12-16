@@ -2,7 +2,8 @@
 // connected wallet, or from what the user types on this page. It is never read from the link.
 const T = window.TX
 const NODE_A = 'https://gateway.liquify.com/chain/thorchain_api'
-const NODE_B = 'https://thornode.ninerealms.com'
+// Independent THORChain nodes, each run by a different company, used only to double-check the deposit address.
+const CHECK_NODES = ['https://lcd-thorchain.keplr.app', 'https://api.thorchain.shapeshift.com/lcd', 'https://thornode.thorwallet.org']
 const $ = id => document.getElementById(id)
 const state = { from: null, to: null, amount: null, account: null, provider: null, dest: null, quote: null, units: null, needsApprove: false }
 
@@ -39,7 +40,7 @@ const quoteUrl = dest => {
 }
 
 async function estimate() {
-  $('ask').textContent = `Swap ${state.amount} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name} for ${state.to.ticker} on ${state.to.chain}`
+  $('ask').textContent = `Swap ${state.amount} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name} for ${state.to.ticker} on ${T.chainName(state.to.chain)}`
   try {
     const q = await getJson(quoteUrl())
     const list = $('estimate'); list.replaceChildren(
@@ -80,18 +81,22 @@ async function connect() {
     $('account').textContent = account
     $('connect').hidden = true
     if (T.CHAINS[state.to.chain]) { state.dest = account; await prepare() }
-    else { $('destBox').hidden = false; say(`Type the ${state.to.chain} address that should receive your ${state.to.ticker}, then press Continue.`) }
+    else { $('destBox').hidden = false; say(`Type the ${T.chainName(state.to.chain)} address that should receive your ${state.to.ticker}, then press Continue.`) }
   } catch (e) { say(`Wallet connection was not completed: ${e.message || e}`, 'bad') }
 }
 
+async function getList(node) {
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000)
+  try {
+    const res = await fetch(`${node}/thorchain/inbound_addresses`, { headers: { accept: 'application/json' }, signal: ctl.signal })
+    return res.ok ? await res.json() : null
+  } catch (e) { return null } finally { clearTimeout(timer) }
+}
 async function crossCheck(q) {
-  // The deposit address and router must match a second, independent THORChain node, and the chain must be open.
-  const list = await getJson(`${NODE_B}/thorchain/inbound_addresses`)
-  const entry = list.find(c => c.chain === state.from.chain)
-  if (!entry) throw new Error('The second source does not list this chain.')
-  if (entry.halted || entry.chain_trading_paused || entry.global_trading_paused) throw new Error('THORChain has this chain paused.')
-  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase()
-  if (!same(entry.address, q.inbound_address) || !same(entry.router, q.router)) throw new Error('The deposit address did not match a second source. Stopping for safety.')
+  // The router must be the one written in tx.js, the deposit address and router must match every independent
+  // node that answers, at least two must answer, and the chain must be open. Anything else stops the swap.
+  const lists = await Promise.all(CHECK_NODES.map(getList))
+  return T.checkSources(state.from.chain, q.inbound_address, q.router, lists)
 }
 
 async function prepare() {
@@ -101,7 +106,7 @@ async function prepare() {
     const q = await getJson(quoteUrl(dest))
     if (!q.memo || !T.isAddress(q.inbound_address) || !T.isAddress(q.router)) throw new Error('THORChain did not return a complete swap.')
     if (String(T.memoDestination(q.memo)).toLowerCase() !== dest.toLowerCase()) throw new Error('The swap does not pay the address you confirmed. Stopping for safety.')
-    await crossCheck(q)
+    const sources = await crossCheck(q)
     const token = state.from.contract
     const decimals = Number(BigInt(await call(token, T.SELECTOR.decimals)))
     const units = T.toUnits(state.amount, decimals)
@@ -120,7 +125,7 @@ async function prepare() {
     $('summaryBox').hidden = false
     if (balance < units) return say(`This wallet holds ${fmt(balance, decimals, 4)} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name}, which is less than the swap needs.`, 'bad')
     $('approve').disabled = false
-    say('Checked: the swap pays your address, and the deposit address matches a second source. Read the summary, then approve in your wallet.', 'good')
+    say(`Checked: the swap pays your address, and the deposit address matches ${sources} independent THORChain nodes. Read the summary, then approve in your wallet.`, 'good')
   } catch (e) {
     say(paused(e.message) ? 'THORChain has trading paused for this pair right now. Nothing can be sent.' : `Could not prepare the swap: ${e.message}`, 'bad')
   }

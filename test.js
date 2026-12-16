@@ -23,4 +23,24 @@ for (const bad of ['-5', '5e3', '0', '1.0000001', 'abc', '']) assert.throws(() =
 // The malformed address from the December 11 incident shape must not pass.
 assert.strictEqual(T.isAddress('0x0000000000000000000000000000dEaD00tq58lu'), false)
 assert.strictEqual(T.isAddress('0x77c148483F438C8731C75a874e635cddc4FABEB3'), true)
+
+// Double-check of the deposit address: the router is fixed in tx.js and at least two independent nodes must agree.
+const R = '0x00dc6100103BC402d490aEE3F9a5560cBd91f1d4'
+const V = '0x8f410a6999f56703f9299df5fbb7e43e07c1324e'
+const good = [{ chain: 'BASE', address: V, router: R, halted: false, chain_trading_paused: false, global_trading_paused: false }]
+const withEntry = change => [{ ...good[0], ...change }]
+assert.strictEqual(T.checkSources('BASE', V, R, [good, good, good]), 3)
+assert.strictEqual(T.checkSources('BASE', V.toUpperCase().replace('0X', '0x'), R.toLowerCase(), [good, null, good]), 2)
+assert.throws(() => T.checkSources('BASE', V, R, [good, null, null]), /Not enough/)
+assert.throws(() => T.checkSources('BASE', V, R, []), /Not enough/)
+assert.throws(() => T.checkSources('BASE', V, R, [good, good, withEntry({ address: '0x000000000000000000000000000000000000dEaD' })]), /did not match/)
+assert.throws(() => T.checkSources('BASE', V, R, [good, good, withEntry({ address: undefined })]), /did not match/)
+assert.throws(() => T.checkSources('BASE', V, R, [good, withEntry({ halted: true })]), /paused/)
+assert.throws(() => T.checkSources('BASE', V, R, [good, withEntry({ chain_trading_paused: true })]), /paused/)
+assert.throws(() => T.checkSources('BASE', V, R, [good, [{ chain: 'ETH', address: V, router: R }]]), /does not list/)
+// A router that is not the one written in tx.js is refused even if every node agrees on it.
+const evil = '0x000000000000000000000000000000000000dEaD'
+assert.throws(() => T.checkSources('BASE', V, evil, [withEntry({ router: evil }), withEntry({ router: evil }), withEntry({ router: evil })]), /router contract/)
+assert.throws(() => T.checkSources('SOL', V, R, [good, good]), /not supported/)
+assert.strictEqual(T.chainName('BASE'), 'Base'); assert.strictEqual(T.chainName('BTC'), 'Bitcoin'); assert.strictEqual(T.chainName('ZZZ'), 'ZZZ')
 console.log('all checks passed')
