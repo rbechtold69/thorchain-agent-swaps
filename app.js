@@ -148,6 +148,7 @@ async function waitFor(hash) {
 
 async function approve() {
   const q = state.quote
+  if (!q) return say('There is no checked swap to approve. Reload the page.', 'bad')
   try {
     $('approve').disabled = true
     if (Date.now() / 1000 > q.expiry - 60) throw new Error('This swap has expired. Reload the page for a fresh one.')
