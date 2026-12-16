@@ -1,0 +1,167 @@
+// Approval page prototype. A link carries the pair and the amount only. The receiving address comes from the
+// connected wallet, or from what the user types on this page. It is never read from the link.
+const T = window.TX
+const NODE_A = 'https://gateway.liquify.com/chain/thorchain_api'
+const NODE_B = 'https://thornode.ninerealms.com'
+const $ = id => document.getElementById(id)
+const state = { from: null, to: null, amount: null, account: null, provider: null, dest: null, quote: null, units: null, needsApprove: false }
+
+const say = (text, kind) => { const s = $('status'); s.textContent = text; s.className = 'status ' + (kind || '') }
+const row = (label, value) => {
+  const li = document.createElement('li'); const a = document.createElement('span'); const b = document.createElement('strong')
+  a.textContent = label; b.textContent = value; li.append(a, b); return li
+}
+const fmt = (units, decimals, places = 8) => {
+  const s = units.toString().padStart(decimals + 1, '0'); const whole = s.slice(0, -decimals) || '0'
+  const frac = s.slice(-decimals).slice(0, places).replace(/0+$/, ''); return frac ? `${whole}.${frac}` : whole
+}
+async function getJson(url) {
+  const res = await fetch(url, { headers: { accept: 'application/json' } })
+  const body = await res.json().catch(() => null)
+  if (!res.ok) throw new Error((body && (body.message || body.error)) || `Request failed (${res.status})`)
+  return body
+}
+const paused = message => /halt|paus/i.test(message || '')
+
+function readLink() {
+  const q = new URLSearchParams(location.search)
+  const from = T.parseAsset(q.get('from')); const to = T.parseAsset(q.get('to')); const amount = q.get('amount')
+  if (!from || !to) throw new Error('This link does not name two assets this page understands.')
+  if (!T.CHAINS[from.chain] || !from.contract || !T.SELL_TICKERS.includes(from.ticker)) throw new Error('This prototype only sells USDC or USDT from Ethereum, Base, Avalanche or BNB Chain.')
+  T.toUnits(amount, 6)
+  if (Number(amount) > T.MAX_AMOUNT) throw new Error(`This prototype is limited to ${T.MAX_AMOUNT} ${from.ticker} per swap.`)
+  state.from = { ...from, id: q.get('from').toUpperCase() }; state.to = { ...to, id: q.get('to').toUpperCase() }; state.amount = amount
+}
+const quoteUrl = dest => {
+  const p = new URLSearchParams({ from_asset: state.from.id, to_asset: state.to.id, amount: T.toUnits(state.amount, 8).toString() })
+  if (dest) { p.set('destination', dest); p.set('liquidity_tolerance_bps', '300') }
+  return `${NODE_A}/thorchain/quote/swap?${p}`
+}
+
+async function estimate() {
+  $('ask').textContent = `Swap ${state.amount} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name} for ${state.to.ticker} on ${state.to.chain}`
+  try {
+    const q = await getJson(quoteUrl())
+    const list = $('estimate'); list.replaceChildren(
+      row('You would receive about', `${fmt(BigInt(q.expected_amount_out), 8)} ${state.to.ticker}`),
+      row('Fees', `${(Number(q.fees.total_bps) / 100).toFixed(2)}%`),
+      row('Time', `about ${q.total_swap_seconds} seconds`))
+    say('Connect your wallet to continue. Nothing is sent until you approve in your wallet.')
+    $('connect').disabled = false
+  } catch (e) {
+    say(paused(e.message) ? 'THORChain has trading paused for this pair right now. Nothing can be sent. Try again later.' : `No price available: ${e.message}`, 'bad')
+  }
+}
+
+function findProvider() {
+  return new Promise(resolve => {
+    const found = []
+    const on = e => found.push(e.detail)
+    window.addEventListener('eip6963:announceProvider', on)
+    window.dispatchEvent(new Event('eip6963:requestProvider'))
+    setTimeout(() => {
+      window.removeEventListener('eip6963:announceProvider', on)
+      const metamask = found.find(d => d.info && d.info.rdns === 'io.metamask')
+      resolve((metamask || found[0] || {}).provider || window.ethereum || null)
+    }, 300)
+  })
+}
+const call = (to, data) => state.provider.request({ method: 'eth_call', params: [{ to, data }, 'latest'] })
+
+async function connect() {
+  try {
+    state.provider = await findProvider()
+    if (!state.provider) return say('No wallet found in this browser. Open this page in a browser that has your wallet installed.', 'bad')
+    const [account] = await state.provider.request({ method: 'eth_requestAccounts' })
+    if (!T.isAddress(account)) return say('The wallet did not return a usable address.', 'bad')
+    state.account = account
+    const chain = T.CHAINS[state.from.chain]
+    await state.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chain.hex }] })
+    $('account').textContent = account
+    $('connect').hidden = true
+    if (T.CHAINS[state.to.chain]) { state.dest = account; await prepare() }
+    else { $('destBox').hidden = false; say(`Type the ${state.to.chain} address that should receive your ${state.to.ticker}, then press Continue.`) }
+  } catch (e) { say(`Wallet connection was not completed: ${e.message || e}`, 'bad') }
+}
+
+async function crossCheck(q) {
+  // The deposit address and router must match a second, independent THORChain node, and the chain must be open.
+  const list = await getJson(`${NODE_B}/thorchain/inbound_addresses`)
+  const entry = list.find(c => c.chain === state.from.chain)
+  if (!entry) throw new Error('The second source does not list this chain.')
+  if (entry.halted || entry.chain_trading_paused || entry.global_trading_paused) throw new Error('THORChain has this chain paused.')
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase()
+  if (!same(entry.address, q.inbound_address) || !same(entry.router, q.router)) throw new Error('The deposit address did not match a second source. Stopping for safety.')
+}
+
+async function prepare() {
+  try {
+    say('Preparing your swap and checking the details...')
+    const dest = state.dest
+    const q = await getJson(quoteUrl(dest))
+    if (!q.memo || !T.isAddress(q.inbound_address) || !T.isAddress(q.router)) throw new Error('THORChain did not return a complete swap.')
+    if (String(T.memoDestination(q.memo)).toLowerCase() !== dest.toLowerCase()) throw new Error('The swap does not pay the address you confirmed. Stopping for safety.')
+    await crossCheck(q)
+    const token = state.from.contract
+    const decimals = Number(BigInt(await call(token, T.SELECTOR.decimals)))
+    const units = T.toUnits(state.amount, decimals)
+    const balance = BigInt(await call(token, T.encodeBalanceOf(state.account)))
+    const allowance = BigInt(await call(token, T.encodeAllowance(state.account, q.router)))
+    Object.assign(state, { quote: q, units, needsApprove: allowance < units })
+    const limit = T.memoLimit(q.memo)
+    $('summary').replaceChildren(
+      row('You send', `${state.amount} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name}`),
+      row('You receive about', `${fmt(BigInt(q.expected_amount_out), 8)} ${state.to.ticker}`),
+      row('And no less than', limit ? `${fmt(limit, 8)} ${state.to.ticker}, or you are refunded` : 'not set'),
+      row('Paid to', dest),
+      row('Fees', `${(Number(q.fees.total_bps) / 100).toFixed(2)}%`),
+      row('Valid until', new Date(q.expiry * 1000).toLocaleTimeString()),
+      row('Wallet approvals', state.needsApprove ? 'Two: permission for this exact amount, then the swap' : 'One: the swap'))
+    $('summaryBox').hidden = false
+    if (balance < units) return say(`This wallet holds ${fmt(balance, decimals, 4)} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name}, which is less than the swap needs.`, 'bad')
+    $('approve').disabled = false
+    say('Checked: the swap pays your address, and the deposit address matches a second source. Read the summary, then approve in your wallet.', 'good')
+  } catch (e) {
+    say(paused(e.message) ? 'THORChain has trading paused for this pair right now. Nothing can be sent.' : `Could not prepare the swap: ${e.message}`, 'bad')
+  }
+}
+
+async function waitFor(hash) {
+  for (let i = 0; i < 60; i++) {
+    const r = await state.provider.request({ method: 'eth_getTransactionReceipt', params: [hash] })
+    if (r) { if (r.status === '0x1') return; throw new Error('The transaction failed on the network.') }
+    await new Promise(res => setTimeout(res, 3000))
+  }
+  throw new Error('Still waiting for the network after 3 minutes.')
+}
+
+async function approve() {
+  const q = state.quote
+  try {
+    $('approve').disabled = true
+    if (Date.now() / 1000 > q.expiry - 60) throw new Error('This swap has expired. Reload the page for a fresh one.')
+    if (state.needsApprove) {
+      say('Step 1 of 2: confirm the permission in your wallet. It covers this exact amount and nothing more.')
+      const h = await state.provider.request({ method: 'eth_sendTransaction', params: [{ from: state.account, to: state.from.contract, value: '0x0', data: T.encodeApprove(q.router, state.units) }] })
+      say('Permission sent. Waiting for the network...'); await waitFor(h)
+    }
+    say('Confirm the swap in your wallet.')
+    const hash = await state.provider.request({ method: 'eth_sendTransaction', params: [{ from: state.account, to: q.router, value: '0x0', data: T.encodeDeposit(q.inbound_address, state.from.contract, state.units, q.memo, q.expiry) }] })
+    $('hash').textContent = hash; $('doneBox').hidden = false
+    say('Swap sent. Give the transaction ID below to your agent to track it.', 'good')
+  } catch (e) {
+    $('approve').disabled = false
+    say(e && e.code === 4001 ? 'You cancelled in your wallet. Nothing was sent.' : `Not sent: ${e.message || e}`, 'bad')
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  $('connect').addEventListener('click', connect)
+  $('approve').addEventListener('click', approve)
+  $('destGo').addEventListener('click', () => {
+    const v = $('dest').value.trim()
+    if (v.length < 20 || /\s/.test(v)) return say('That does not look like a full address. Paste it again.', 'bad')
+    state.dest = v; prepare()
+  })
+  try { readLink(); estimate() } catch (e) { say(e.message, 'bad') }
+})
