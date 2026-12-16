@@ -7,6 +7,7 @@ Working drafts. Nothing here has been submitted anywhere, and nothing here is an
 | `skill/thorchain-swap-handoff/SKILL.md` | An agent skill that takes a user from "I want to swap" to the approve screen in their own wallet. It sits beside the four skills swap.thorchain.org already publishes (overview, quotes, pools, memoless) and covers the step they leave out. | Written. Not reviewed by the THORChain team. |
 | `coinbase-plugin/thorchain.md` | A plugin spec for the Coinbase Wallet MCP skill, so an assistant connected to a Coinbase Wallet can build a THORChain swap and get one approval for it. | Written to Coinbase's plugin spec. Blocked: see below. |
 | `smart-account-test-plan.md` | Five small tests on Base that decide whether a smart account (Coinbase Wallet, MetaMask Smart Account) can swap on THORChain safely, with what THORChain's code already shows. | Written. No test has been run. |
+| `server-changes.md` | Four proposed changes to the THORChain MCP server: a refund address on `prepare_swap`, a format check on the destination, a check of the memo it gets back, and a fixed router list. | Written against version 1.3.2. Code snippets not compiled. Not sent to the MCP team. |
 
 ## What blocks the Coinbase plugin
 

@@ -103,6 +103,8 @@ async function crossCheck(q) {
 async function prepare() {
   try {
     say('Preparing your swap and checking the details...')
+    // Start clean every time, so an earlier swap can never be approved after a later check fails.
+    $('approve').disabled = true; $('summaryBox').hidden = true; state.quote = null
     const dest = state.dest
     const q = await getJson(quoteUrl(dest))
     if (!q.memo || !T.isAddress(q.inbound_address) || !T.isAddress(q.router)) throw new Error('THORChain did not return a complete swap.')
