@@ -69,6 +69,13 @@
     const parts = String(memo || '').split(':')
     return parts.length >= 3 ? parts[2].split('/')[0] : null
   }
+  // The address after the slash is where THORChain sends a refund. Without one, a refund goes to whoever
+  // signed the transaction, which for a relayed smart-account swap is the relayer, not the user.
+  function memoRefund(memo) {
+    const parts = String(memo || '').split(':')
+    const pair = parts.length >= 3 ? parts[2].split('/') : []
+    return pair.length === 2 && pair[1] ? pair[1] : null
+  }
   function memoLimit(memo) {
     const parts = String(memo || '').split(':')
     const raw = parts.length >= 4 ? parts[3].split('/')[0] : ''
@@ -95,5 +102,5 @@
     return answered.length
   }
 
-  root.TX = { SELECTOR, CHAINS, chainName, MIN_SOURCES, checkSources, SELL_TICKERS, MAX_AMOUNT, isAddress, parseAsset, toUnits, encodeApprove, encodeAllowance, encodeBalanceOf, encodeDeposit, memoDestination, memoLimit }
+  root.TX = { SELECTOR, CHAINS, chainName, MIN_SOURCES, checkSources, SELL_TICKERS, MAX_AMOUNT, isAddress, parseAsset, toUnits, encodeApprove, encodeAllowance, encodeBalanceOf, encodeDeposit, memoDestination, memoRefund, memoLimit }
 })(typeof window !== 'undefined' ? window : globalThis)

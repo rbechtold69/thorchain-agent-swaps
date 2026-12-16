@@ -43,4 +43,11 @@ const evil = '0x000000000000000000000000000000000000dEaD'
 assert.throws(() => T.checkSources('BASE', V, evil, [withEntry({ router: evil }), withEntry({ router: evil }), withEntry({ router: evil })]), /router contract/)
 assert.throws(() => T.checkSources('SOL', V, R, [good, good]), /not supported/)
 assert.strictEqual(T.chainName('BASE'), 'Base'); assert.strictEqual(T.chainName('BTC'), 'Bitcoin'); assert.strictEqual(T.chainName('ZZZ'), 'ZZZ')
+// Refund address: the part after the slash in the destination field.
+assert.strictEqual(T.memoRefund('=:f:0xAAA/0xBBB:338625'), '0xBBB')
+assert.strictEqual(T.memoDestination('=:f:0xAAA/0xBBB:338625'), '0xAAA')
+assert.strictEqual(T.memoLimit('=:f:0xAAA/0xBBB:338625'), 338625n)
+assert.strictEqual(T.memoRefund(memo), null)
+assert.strictEqual(T.memoRefund('=:f:0xAAA/:338625'), null)
+assert.strictEqual(T.memoRefund('=:f:0xAAA/0xBBB/0xCCC:1'), null)
 console.log('all checks passed')

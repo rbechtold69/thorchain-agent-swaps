@@ -35,7 +35,8 @@ function readLink() {
 }
 const quoteUrl = dest => {
   const p = new URLSearchParams({ from_asset: state.from.id, to_asset: state.to.id, amount: T.toUnits(state.amount, 8).toString() })
-  if (dest) { p.set('destination', dest); p.set('liquidity_tolerance_bps', '300') }
+  // A refund always names the connected wallet, so it cannot go to a relayer that submitted the transaction.
+  if (dest) { p.set('destination', dest); p.set('refund_address', state.account); p.set('liquidity_tolerance_bps', '300') }
   return `${NODE_A}/thorchain/quote/swap?${p}`
 }
 
@@ -106,6 +107,8 @@ async function prepare() {
     const q = await getJson(quoteUrl(dest))
     if (!q.memo || !T.isAddress(q.inbound_address) || !T.isAddress(q.router)) throw new Error('THORChain did not return a complete swap.')
     if (String(T.memoDestination(q.memo)).toLowerCase() !== dest.toLowerCase()) throw new Error('The swap does not pay the address you confirmed. Stopping for safety.')
+    if (String(T.memoRefund(q.memo)).toLowerCase() !== state.account.toLowerCase()) throw new Error('The swap does not send refunds to your wallet. Stopping for safety.')
+    if (!T.memoLimit(q.memo)) throw new Error('The swap has no minimum amount set, so it would have no price protection. Stopping for safety.')
     const sources = await crossCheck(q)
     const token = state.from.contract
     const decimals = Number(BigInt(await call(token, T.SELECTOR.decimals)))
@@ -117,15 +120,16 @@ async function prepare() {
     $('summary').replaceChildren(
       row('You send', `${state.amount} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name}`),
       row('You receive about', `${fmt(BigInt(q.expected_amount_out), 8)} ${state.to.ticker}`),
-      row('And no less than', limit ? `${fmt(limit, 8)} ${state.to.ticker}, or you are refunded` : 'not set'),
+      row('And no less than', `${fmt(limit, 8)} ${state.to.ticker}, or you are refunded`),
       row('Paid to', dest),
+      row('Refunds go to', state.account),
       row('Fees', `${(Number(q.fees.total_bps) / 100).toFixed(2)}%`),
       row('Valid until', new Date(q.expiry * 1000).toLocaleTimeString()),
       row('Wallet approvals', state.needsApprove ? 'Two: permission for this exact amount, then the swap' : 'One: the swap'))
     $('summaryBox').hidden = false
     if (balance < units) return say(`This wallet holds ${fmt(balance, decimals, 4)} ${state.from.ticker} on ${T.CHAINS[state.from.chain].name}, which is less than the swap needs.`, 'bad')
     $('approve').disabled = false
-    say(`Checked: the swap pays your address, and the deposit address matches ${sources} independent THORChain nodes. Read the summary, then approve in your wallet.`, 'good')
+    say(`Checked: the swap pays your address, refunds go to your wallet, and the deposit address matches ${sources} independent THORChain nodes. Read the summary, then approve in your wallet.`, 'good')
   } catch (e) {
     say(paused(e.message) ? 'THORChain has trading paused for this pair right now. Nothing can be sent.' : `Could not prepare the swap: ${e.message}`, 'bad')
   }
