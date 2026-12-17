@@ -6,8 +6,8 @@ Today an agent can hand a user a link to the swap site with the pair and amount 
 
 | # | Change | Verdict | Tried in the prototype |
 | --- | --- | --- | --- |
-| 1 | Ask for the wallet on arrival | Safe to build | Yes, `v2/` |
-| 2 | A link that opens the page inside a wallet app on a phone | Safe to build | Yes, MetaMask only, `v2/` |
+| 1 | Ask for the wallet on arrival | Safe to build | Yes, `v2/`, and as patch `0004` for the site |
+| 2 | A link that opens the page inside a wallet app on a phone | Safe to build | Yes, MetaMask only, `v2/`. Not yet a patch for the site |
 | 3 | One approval for both steps of a token swap | **Do not build yet.** It collides with a safety check the site already has. | No, on purpose |
 
 ## 1. Ask for the wallet on arrival
@@ -69,3 +69,5 @@ Two swaps were completed on the live swap site from links an agent handed over: 
 ## For the maintainers, when this goes to them
 
 Changes 1 and 2 are small and have no effect on funds. Change 3 is the one to talk about, and the answer today is no.
+
+Patch `0004` does change 1 the careful way: it opens the site's own wallet dialog, where the prototype asks the wallet directly. The user still picks the wallet. Patches `0002` and `0003` fix the two stalls from the December 17 tests. All are in this folder, with the checks that were run in `README.md`.

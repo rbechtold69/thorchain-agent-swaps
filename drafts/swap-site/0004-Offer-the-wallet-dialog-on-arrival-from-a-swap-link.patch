@@ -1,0 +1,113 @@
+From e738d5d2959ae011923c3b1b38e7a9bf14fd082d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 12:12:40 -0500
+Subject: [PATCH 4/4] Offer the wallet dialog on arrival from a swap link
+
+A link that names a pair and an amount (from an agent, a partner or a shared quote) lands on a filled-in form with a Connect button. When that swap needs a wallet that is not connected, the site's own wallet dialog now opens once, for the chain being sold, as soon as the first quote is in. No wallet is asked for anything until the user picks one. It never happens on a plain visit, in the widget, or when the swap can be paid without a wallet.
+---
+ src/components/swap/swap-button.tsx | 23 +++++++++++++++++++++--
+ src/hooks/use-url-params.ts         |  7 ++++++-
+ src/store/link-arrival-store.ts     | 16 ++++++++++++++++
+ 3 files changed, 43 insertions(+), 3 deletions(-)
+ create mode 100644 src/store/link-arrival-store.ts
+
+diff --git a/src/components/swap/swap-button.tsx b/src/components/swap/swap-button.tsx
+index c7d36bd..d4f4605 100644
+--- a/src/components/swap/swap-button.tsx
++++ b/src/components/swap/swap-button.tsx
+@@ -1,4 +1,4 @@
+-import { useState } from 'react'
++import { useEffect, useState } from 'react'
+ import { Chain, EVMChain } from '@tcswap/core'
+ import { QuoteResponseRoute } from '@tcswap/helpers/api'
+ import { useTranslations } from 'next-intl'
+@@ -14,12 +14,13 @@ import { useIsLimitSwapPaused, useIsMemolessHalted, useMimir } from '@/hooks/use
+ import { useQuote } from '@/hooks/use-quote'
+ import { useSimulation } from '@/hooks/use-simulation'
+ import { useAssetFrom, useAssetTo, useSwap } from '@/hooks/use-swap'
+-import { useExternalWalletMode, useSelectedAccount, useSetExternalWalletMode } from '@/hooks/use-wallets'
++import { useExternalWalletMode, useHasHydrated, useSelectedAccount, useSetExternalWalletMode } from '@/hooks/use-wallets'
+ import { readableError } from '@/lib/errors'
+ import { isDepositOnlyPrivateSell, isMayaProvider, isPrivateSend, isTaprootAddress, waitForAllowance } from '@/lib/swap-helpers'
+ import { approveTrc20, TronFeeShortfallError, TronWallet } from '@/lib/tron'
+ import { getUSwap } from '@/lib/wallets'
+ import { useIsLimitSwap, useLimitSwapBuyAmount } from '@/store/limit-swap-store'
++import { useLinkArrivalStore } from '@/store/link-arrival-store'
+ import { useIsPrivateSwap, usePrivateSwapAcknowledged } from '@/store/private-swap-store'
+ 
+ interface SwapButtonProps {
+@@ -66,6 +67,24 @@ export const SwapButton = ({ instantSwapSupported, instantSwapAvailable }: SwapB
+ 
+   const { openDialog } = useDialog()
+ 
++  // Opened from a swap link with a pair and an amount (an agent, a partner, a shared quote), and the swap needs
++  // a wallet that is not connected: once the first quote is in, show the wallet dialog for the chain being sold,
++  // exactly as the button below would on a click. It is the site's own dialog - no wallet is asked for anything
++  // until the user picks one - and it happens once per visit, never on a plain visit to the site.
++  const walletsHydrated = useHasHydrated()
++  const sellChain = assetFrom?.chain
++  const needsWallet =
++    !selectedAccount && !instantSwapSupported && !isDepositOnlyPrivateSell(isPrivateSwap, sellChain) && !(isLimitSwap && isLimitSwapDisabled)
++  const hasQuote = !!quote
++  const arrivedFromLink = useLinkArrivalStore(state => state.arrived)
++  const takeLinkArrival = useLinkArrivalStore(state => state.take)
++  useEffect(() => {
++    if (!arrivedFromLink || !hasQuote || !walletsHydrated || !sellChain) return
++    // Taken whether or not a dialog follows, so a wallet disconnected later in the visit does not open one.
++    takeLinkArrival()
++    if (needsWallet) openDialog(ConnectWallet, { chain: sellChain })
++  }, [arrivedFromLink, hasQuote, walletsHydrated, sellChain, needsWallet, openDialog, takeLinkArrival])
++
+   const onSwap = (quote: QuoteResponseRoute) => {
+     openDialog(SwapDialog, { provider: quote.providers[0] })
+   }
+diff --git a/src/hooks/use-url-params.ts b/src/hooks/use-url-params.ts
+index 290999e..2627a17 100644
+--- a/src/hooks/use-url-params.ts
++++ b/src/hooks/use-url-params.ts
+@@ -7,6 +7,7 @@ import { toast } from 'sonner'
+ import { Asset } from '@/components/swap/asset'
+ import { isAssetInMode, useAssets } from '@/hooks/use-assets'
+ import { linkAssetLabel, parseLinkAmount } from '@/lib/swap-link'
++import { useLinkArrivalStore } from '@/store/link-arrival-store'
+ import { useIsPrivateSend, useIsPrivateSwap, useSetIsPrivateSwap } from '@/store/private-swap-store'
+ import { useSwapStore } from '@/store/swap-store'
+ 
+@@ -161,7 +162,11 @@ export const useUrlParams = () => {
+       buyAsset?.identifier === buyLinked.identifier
+     ) {
+       const amount = parseLinkAmount(linkAmount.current, sellLinked.decimals)
+-      if (amount) setAmountFrom(amount)
++      if (amount) {
++        setAmountFrom(amount)
++        // The widget is embedded in someone else's page: it never opens a dialog by itself.
++        if (!isWidget) useLinkArrivalStore.getState().mark()
++      }
+     }
+ 
+     initialized.current = true
+diff --git a/src/store/link-arrival-store.ts b/src/store/link-arrival-store.ts
+new file mode 100644
+index 0000000..4df847b
+--- /dev/null
++++ b/src/store/link-arrival-store.ts
+@@ -0,0 +1,16 @@
++import { create } from 'zustand'
++
++// Whether this visit opened from a swap link whose pair and amount were both applied (useUrlParams marks it).
++// The swap button takes it once, when the first quote is in, and then offers the wallet dialog without waiting
++// for a click. Not persisted: it describes one page load.
++interface LinkArrivalState {
++  arrived: boolean
++  mark: () => void
++  take: () => void
++}
++
++export const useLinkArrivalStore = create<LinkArrivalState>()(set => ({
++  arrived: false,
++  mark: () => set({ arrived: true }),
++  take: () => set({ arrived: false })
++}))
+-- 
+2.43.0
+
