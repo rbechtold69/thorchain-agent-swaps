@@ -2,12 +2,13 @@
 
 Draft, December 17, 2026. Not an official THORChain document. Nothing here has been sent to the MCP team.
 
-`server-changes.md` covers four small safety changes. This file covers the three larger pieces it left open. Each one needs a decision from the team before any code is written, so each section ends with the decision.
+`server-changes.md` covers four small safety changes. This file covers the three larger pieces it left open, and one gap found in testing. Each one needs a decision from the team before any code is written, so each section ends with the decision.
 
 | # | Piece | State |
 | --- | --- | --- |
 | 1 | Payment requests: a swap paid by a plain transfer, with no wallet connection | Design written. Both back ends it could use already exist and are run by THORChain. |
-| 2 | A fallback when a chain is paused | Design written. A one-line first step is possible today. |
+| 2 | Routing through the THORChain API first, with the direct node path as backup | Design written. A one-line first step is possible today. |
+| 4 | Swaps that start from RUNE | Found in a test on December 17. Three small fixes. |
 | 3 | A review card inside the chat | Built and tested in `review-card/`. Needs wiring into the server. |
 
 ## 1. Payment requests
@@ -91,35 +92,58 @@ Each registration is a write to THORChain that the service pays for. A free tool
 
 Which back end the server calls. The v3 API is the better fit: the swap site already uses it, it returns a tracking id, and the server needs no wallet of its own. It needs a key held on the server. The public service needs no key but looks like it is being left behind.
 
-## 2. A fallback when a chain is paused
+## 2. Routing through the THORChain API first
 
 ### Today
 
-Ethereum trading was paused on THORChain on December 17. `prepare_swap` for a swap from Ethereum answered:
+The server asks a THORChain node directly for every quote and every prepared swap. The swap site does not: the THORChain API (`https://api.thorchain.org/v3`) is its only back end. The API compares routes, puts THORChain first, and offers another provider's route when THORChain cannot do the swap.
+
+The difference showed on December 17. Ethereum trading was paused on THORChain. `prepare_swap` for a swap from Ethereum answered:
 
 > Trading on ETH is paused on THORChain right now, so this swap can't go ahead. This is usually temporary: wait and try again later, and don't send funds until a new quote succeeds.
 
-That is correct and safe. It also ends the conversation, while the swap site can still complete the same swap through another provider.
+That is correct and safe. It also ends the conversation, while the swap site could still complete the same swap.
 
-### First step, small
+### The design
 
-Add the swap site link to that message, with one sentence: the swap site may be able to route this through another provider, and it shows its own quote and its own terms. No new trust is added. The site already names its route and the user approves there.
+The server asks the THORChain API first, with a key held on the server, and keeps the direct node path as a backup.
 
-### Second step, larger
+1. `quote_swap` and `prepare_swap` call the API's `rate` and `preview`. No provider list is sent, the same as the swap site, so the key's own order applies: THORChain first.
+2. **When the route is THORChain's**, nothing about safety changes. The checks in `server-changes.md` all still run: the fixed router list, the memo paying the destination that was asked for, the refund address. The server also compares the deposit address with a THORChain node before returning it, so the API is never the only source for where funds go.
+3. **When the route is another provider's**, the rules in the next section apply.
+4. **When the API does not answer** (a timeout, a server error, a rate limit), the server falls back to the direct node path it uses today, for THORChain routes only.
 
-The server asks the v3 API's `rate` call for routes when THORChain's own route is paused, with a key held on the server. Rules:
+With both paths in place, neither an API outage nor a paused chain stops an agent by itself.
 
-- **Never silent.** The first answer only says a fallback exists and names the provider. The agent must call again with `allow_fallback: true` after the user says yes.
+### Rules for another provider's route
+
+- **Never silent.** The first answer only says THORChain cannot do this swap right now and names the provider that can. The agent must call again with `allow_fallback: true` after the user says yes.
 - **Named provider.** The result carries the provider's name. On December 16 the swap site's Ethereum fallback used a contract MetaMask labelled only as SwapProxy. An agent cannot ask a user to trust an unnamed contract.
 - **Its own terms.** THORChain's guaranteed minimum and refund rules do not apply to another provider's route. The result uses that route's own minimum and says whose it is.
 - **Signed transactions only, to start.** Routes where the user signs one transaction in their own wallet. Routes paid to a provider's deposit address are a separate decision.
 - **Exact permission.** If the route needs a token permission, it is for the exact amount, and the result names who receives it.
 
-The server can check its own router against a fixed list (change 4 in `server-changes.md`). It cannot check another provider's transaction the same way. That is the cost of this step, and the reason the provider must be named and the user asked first.
+The server can check THORChain's own router against a fixed list. It cannot check another provider's transaction the same way. That is the cost of offering those routes, and the reason the provider must be named and the user asked first.
+
+### Spam
+
+One key on the server means every agent shares it. The server needs its own limit per caller in front of the API, and should reuse a recent `rate` answer for identical requests, so a flood of requests hits the server's limit and not the key's.
+
+### Questions for the API team
+
+1. A key for the server, the rate limit it gets, and what the API returns when the limit is hit.
+2. How a swap gets the `mcp` tag when it goes through the API. A swap made on the swap site on December 17 carried the site's own tag, `sto`.
+3. Whether a THORChain route from `preview` can be signed without calling `commit`, and what `commit` costs the API. If each commit creates a record, it is the step to rate limit hardest.
+4. Whether the API writes the refund address into the memo. It accepts one, but the memo of the December 17 swap from the swap site named none.
+5. Which number is the guaranteed minimum: the server's own, or the API's `minBuyAmount`. The two should not both be shown.
+
+### A small step that needs none of this
+
+Add the swap site link to the "paused" message, with one sentence: the swap site may be able to route this through another provider, and it shows its own quote and its own terms. No new trust is added.
 
 ### Decision for the team
 
-Whether a server named THORChain MCP should hand out other providers' routes at all. The first step gets most of the benefit with none of the new trust.
+API first for everything, the way the swap site works, or the node first with the API only when a chain is paused. API first is one path to maintain and matches what partners are being offered. Node first changes less.
 
 ## 3. The review card
 
@@ -152,6 +176,15 @@ The link opens the swap site, which prices the swap again. The numbers on the ca
 ### Decision for the team
 
 Which assistants to test it in first. Claude and ChatGPT both support the standard.
+
+## 4. Swaps that start from RUNE
+
+Found on December 17, when a test user asked an agent to swap RUNE for USDC on Base.
+
+- **`prepare_swap` cannot prepare them.** It answered "cannot prepare swap: THORChain returned no inbound address for THOR.RUNE (the source chain may be halted)". Nothing was halted. RUNE is not sent to an inbound address; it is sent as a deposit message on THORChain itself. The tool should return the memo and say how it is sent, and the error should not blame a halt.
+- **No link came back.** The agent built the swap site link by hand from the site's format. Every refusal should carry the link whenever the swap site can do the swap.
+- **The only memo available has no minimum.** `quote_swap` returned `=:BASE.USDC:<destination>::mcp:0`, with the minimum field empty. For other chains an agent is told to use `prepare_swap`, which sets one. For RUNE there is no `prepare_swap`, so an agent that passed this memo to a wallet would leave the user with no price protection. A memo the server hands out should always carry a minimum, or the tool should say plainly that it is for pricing only.
+- **The swap completed on the swap site** with a Ledger: 11.8 RUNE became 5.006984 USDC on Base.
 
 ## Checked against
 

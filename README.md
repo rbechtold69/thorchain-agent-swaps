@@ -2,6 +2,8 @@
 
 A prototype for testing. This is not an official THORChain product.
 
+**Do not connect a real wallet to the hosted page.** MetaMask shows a phishing warning for it, because it is a new page on an address MetaMask does not know. That warning is correct behaviour and should not be clicked through. The page is checked with a stand-in wallet that can read but never send (`v2/flow-test.js`). Real test swaps were run on swap.thorchain.org.
+
 ## What it shows
 
 A person asks their AI agent for a swap. The agent hands back one link. The link opens this page, the page connects to the person's wallet, and the wallet shows its approve screen with the swap already built. The person reads it and approves. No agent, server or page ever holds a key.

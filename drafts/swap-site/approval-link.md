@@ -47,6 +47,15 @@ If it does pass, the rule for turning it on is narrow: batch only when the walle
 
 What can be done now without batching: when the router already has permission for the amount, the swap is one approval. The prototype checks this and tells the user up front whether to expect one approval or two.
 
+## Found in the December 17 tests
+
+Two swaps were completed on the live swap site from links an agent handed over: a Ledger selling RUNE, and MetaMask selling USDC on Base. Four things came out of them.
+
+- **MetaMask flags an approval page on an unknown address.** Pressing Connect wallet on the prototype in this repository brought up MetaMask's warning: "This site shows signs of phishing or wallet-draining activity." It came at the connect step, before any transaction. The same swap on swap.thorchain.org showed a normal prompt, with the spender named THORChain_Router and marked as verified. An approval page has to live on THORChain's own site. A page anywhere else will be flagged for every MetaMask user.
+- **The wallet list does not start with wallets that can sign.** For a swap selling RUNE, the user was first sent toward MetaMask, which cannot sign it. Ledger was below the first screen of the list. The link carries the pair, so the page knows which wallets fit and can show those first.
+- **A busy Ledger gives no hint.** With another browser tab holding the device, the site said only "Failed to get addresses for LEDGER". Saying that another tab or app may be using the device would have saved the stall.
+- **Swaps from links are tagged `sto`.** They do not count toward the `mcp` tag, so the `mcp` number undercounts what agents drive.
+
 ## What was built
 
 `v2/` in this repository is the approval page prototype with changes 1 and 2 added. Version 1 at the top level is untouched, so the first test with a real wallet runs on the same code that was checked on December 16.
