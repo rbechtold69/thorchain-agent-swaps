@@ -38,8 +38,9 @@ Needed: a Coinbase Wallet test account with about $25 of USDC and $3 of ETH on B
 | 3 | Native payout to the smart account | Swap 6 USDC to ETH on Base, paid to the smart account itself. | The ETH arrives. | Payouts of native coins must go to a plain wallet. Token payouts may still be fine: test 4. |
 | 4 | Token payout to the smart account | Swap 0.003 ETH on Base to USDC on Base, paid to the smart account. | The USDC arrives. | Smart accounts cannot receive from THORChain at all. |
 | 5 | Repeat 1 to 4 with a MetaMask Smart Account | Same steps from a MetaMask account with smart account features switched on. | Same as above. | Same as above, for MetaMask. |
+| 6 | A plain MetaMask account that gets upgraded by a batched approval | Added December 17. From a plain MetaMask account, send the permission and the swap as one batch (6 USDC on Base to ETH on Base, paid to that same account). MetaMask offers to upgrade the account to a smart account; accept. | The swap completes and the ETH arrives at the account. | One approval for both steps cannot be offered: the upgrade happens in the same transaction as the deposit, after the receiving address was checked, and the payout bounces. See `swap-site/approval-link.md`. Run this one last, because the test account stays upgraded afterwards. |
 
-Run them in order and stop at the first failure of test 1. Test 2 needs a hand-built memo, because `prepare_swap` does not accept a refund address or an impossible minimum yet. The encoder in this repository (`tx.js`) can build it.
+Run them in order and stop at the first failure of test 1. Test 6 needs a page that sends a batch, which nothing in this repository does yet. Test 2 needs a hand-built memo, because `prepare_swap` does not accept a refund address or an impossible minimum yet. The encoder in this repository (`tx.js`) can build it.
 
 Do not run a test that forces a refund without a refund address. The code already says where that refund goes, and it would only lose the money.
 

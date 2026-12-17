@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review a THORChain swap</title>
+<style>
+  :root { color-scheme: light dark; --ink:#15181c; --muted:#5b6470; --line:#dfe3e8; --go:#0f8a5f; --bad:#b3261e; --warn:#8a5a00; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#eef1f4; --muted:#9aa4b1; --line:#2a2f37; --go:#3ecf8e; --bad:#ff8a80; --warn:#f2c26b; } }
+  body { margin:0; padding:16px; background:transparent; color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  h2 { font-size:16px; margin:0 0 10px; font-weight:600; }
+  ul { list-style:none; margin:0; padding:0; }
+  #rows li { display:flex; justify-content:space-between; gap:16px; padding:7px 0; border-top:1px solid var(--line); }
+  #rows li:first-child { border-top:0; }
+  #rows span { color:var(--muted); flex:none; }
+  #rows strong { font-weight:500; text-align:right; overflow-wrap:anywhere; }
+  #warnings { margin:12px 0 0; }
+  #warnings li { color:var(--warn); font-size:13px; padding:4px 0; }
+  #status { color:var(--muted); margin:12px 0 0; font-size:13px; }
+  #status.bad { color:var(--bad); }
+  button { width:100%; border:0; border-radius:10px; padding:12px; font:inherit; font-weight:600; background:var(--go); color:#fff; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  small { color:var(--muted); display:block; margin-top:8px; }
+</style>
+</head>
+<body>
+<h2>Review this swap</h2>
+<ul id="rows"></ul>
+<ul id="warnings"></ul>
+<button id="open" disabled>Continue to swap.thorchain.org</button>
+<p id="status" role="status">Waiting for the swap details...</p>
+<small>This card cannot move funds and never sees a key. Nothing is sent until you approve in your own wallet. The swap site shows its own final quote before you approve, and that quote is the one that counts.</small>
+<script>
+// Review card for prepare_swap (MCP Apps, spec 2026-01-26). Draft, not an official THORChain file.
+// Built on the hand-rolled handshake of the quote card that used to live in swap.thorchain's
+// src/lib/agent/mcp-ui.ts. Self-contained: no network, no external assets, no wallet access.
+// Every value received is written with textContent, never innerHTML.
+(function () {
+  var SITE = 'https://swap.thorchain.org/'
+  var input = null, expiresAt = 0, link = null, timer = null
+  var $ = function (id) { return document.getElementById(id) }
+
+  function say(text, bad) { var s = $('status'); s.textContent = text; s.className = bad ? 'bad' : '' }
+  function row(label, value) {
+    var li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('strong')
+    a.textContent = label; b.textContent = value; li.appendChild(a); li.appendChild(b); $('rows').appendChild(li)
+  }
+  function post(message) { window.parent.postMessage(message, '*') }
+
+  // "=:f:0xDEST/0xREFUND:limit:..." -> { dest, refund }
+  function memoParts(memo) {
+    var parts = String(memo || '').split(':')
+    var pair = parts.length >= 3 ? parts[2].split('/') : []
+    return { dest: pair[0] || null, refund: pair.length === 2 && pair[1] ? pair[1] : null }
+  }
+  // The only link this card will open: THORChain's own swap site, carrying a pair and an amount.
+  // A link that carries anything that looks like an address parameter is refused.
+  function safeLink(url) {
+    if (typeof url !== 'string' || url.indexOf(SITE) !== 0) return null
+    var u; try { u = new URL(url) } catch (e) { return null }
+    if (u.origin + '/' !== SITE || u.username || u.password || u.hash) return null
+    var keys = []; u.searchParams.forEach(function (v, k) { keys.push(k) })
+    for (var i = 0; i < keys.length; i++) if (keys[i] !== 'amount') return null
+    if (u.searchParams.has('amount') && !/^\d+(\.\d+)?$/.test(u.searchParams.get('amount'))) return null
+    return u.toString()
+  }
+  function amount(x) { return x && x.amount ? x.amount + ' ' + ticker(x.asset) : null }
+  function ticker(asset) { var m = /^([A-Z]+)\.([A-Z0-9]+)/i.exec(asset || ''); return m ? m[2] + ' on ' + m[1] : String(asset || '') }
+
+  function tick() {
+    var left = Math.floor(expiresAt - Date.now() / 1000)
+    if (left <= 0) {
+      clearInterval(timer); $('open').disabled = true
+      return say('This swap has expired. Ask your agent to prepare it again.', true)
+    }
+    say('Valid for ' + Math.floor(left / 60) + ' min ' + (left % 60) + ' s. Read every line, then continue.')
+  }
+
+  function render(result) {
+    var d = result && result.data && typeof result.data === 'object' ? result.data : result
+    $('rows').textContent = ''; $('warnings').textContent = ''; $('open').disabled = true; clearInterval(timer)
+    if (!d || typeof d !== 'object' || !d.instruction || !d.min_received) return say('No swap details were received.', true)
+    var memo = memoParts(d.instruction.memo)
+    var asked = input && typeof input.destination === 'string' ? input.destination : null
+    row('You send', amount(d.instruction.send_amount) || 'unknown')
+    row('You receive about', amount(d.expected_out) || 'unknown')
+    row('And no less than', (amount(d.min_received) || 'unknown') + ', or you are refunded')
+    row('Paid to', memo.dest || 'unknown')
+    row('Refunds go to', memo.refund || 'the wallet that signs')
+    if (d.fees && d.fees.total_bps !== undefined) row('Fees and price impact', (Number(d.fees.total_bps) / 100).toFixed(2) + '%')
+    if (d.estimated_time) row('Time', String(d.estimated_time))
+    ;(Array.isArray(d.warnings) ? d.warnings : []).forEach(function (w) {
+      var li = document.createElement('li'); li.textContent = String(w); $('warnings').appendChild(li)
+    })
+    // The address the user confirmed with the agent must be the address the swap pays.
+    if (!memo.dest) return say('The swap does not name a receiving address. Do not continue.', true)
+    if (asked && asked.toLowerCase() !== memo.dest.toLowerCase()) return say('The swap pays a different address from the one that was asked for. Do not continue.', true)
+    link = safeLink(d.swap_url)
+    expiresAt = Number(d.expires_at_unix) || 0
+    if (!expiresAt) return say('The swap has no expiry. Do not continue.', true)
+    if (!link) return say('No approval link is available for this swap. Your agent can pass the transactions to a connected wallet instead.')
+    $('open').disabled = false; tick(); timer = setInterval(tick, 1000)
+  }
+
+  function resultOf(params) {
+    if (params.isError) return null
+    if (params.structuredContent) return params.structuredContent
+    var text = ((params.content || []).find(function (c) { return c.type === 'text' }) || {}).text
+    try { return JSON.parse(text) } catch (e) { return null }
+  }
+
+  $('open').addEventListener('click', function () {
+    if (!link || Date.now() / 1000 > expiresAt) return
+    post({ jsonrpc: '2.0', id: 2, method: 'ui/open-link', params: { url: link } })
+  })
+
+  window.addEventListener('message', function (event) {
+    var msg = event.data
+    if (!msg || msg.jsonrpc !== '2.0') return
+    if (msg.id === 1 && msg.result) post({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    else if (msg.id === 2 && msg.error) say('The link could not be opened here. Ask your agent for the link instead.', true)
+    else if (msg.method === 'ui/notifications/tool-input') input = (msg.params || {}).arguments || null
+    else if (msg.method === 'ui/notifications/tool-result') render(resultOf(msg.params || {}))
+    else if (msg.method === 'ui/notifications/tool-cancelled') { $('open').disabled = true; clearInterval(timer); say('The swap was cancelled.', true) }
+    else if (msg.method === 'ui/resource-teardown' && msg.id !== undefined) { clearInterval(timer); post({ jsonrpc: '2.0', id: msg.id, result: {} }) }
+  })
+
+  post({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {
+    protocolVersion: '2026-01-26', capabilities: {}, appCapabilities: { availableDisplayModes: ['inline'] },
+    clientInfo: { name: 'thorchain-swap-review-card', version: '0.1.0' } } })
+})()
+</script>
+</body>
+</html>

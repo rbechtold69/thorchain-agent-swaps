@@ -27,6 +27,17 @@ A person asks their AI agent for a swap. The agent hands back one link. The link
 - `tx.js`: builds the two wallet transactions
 - `test.js`: checks `tx.js` against transactions built by THORChain's own MCP server (`node test.js`)
 
+## Version 2
+
+`v2/` is the same page with two additions: it asks for the wallet as soon as the price has loaded, and on a phone with no wallet in the browser it offers a link that reopens the page inside the MetaMask app. Every safety rule above is unchanged, and it shares `tx.js` with version 1.
+
+    v2/index.html?from=BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913&to=BASE.ETH&amount=5
+
+- `v2/links.js`: builds the wallet-app link from the pair and amount only (`node v2/test.js`)
+- `v2/flow-test.js`: runs the whole page with a stand-in wallet that cannot send (`npm install jsdom`, then `node v2/flow-test.js`)
+
+Version 1 stays as it is until it has been tried with a real wallet.
+
 ## Drafts
 
-The `drafts` folder holds a draft agent skill and a draft Coinbase Wallet plugin. Neither has been submitted anywhere. See `drafts/README.md`.
+The `drafts` folder holds a draft agent skill, a draft Coinbase Wallet plugin, proposed server and swap site changes, and a review card for use inside a chat. None has been submitted anywhere. See `drafts/README.md`.
