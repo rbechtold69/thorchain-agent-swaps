@@ -8,6 +8,7 @@ Working drafts. Nothing here has been submitted anywhere, and nothing here is an
 | `coinbase-plugin/thorchain.md` | A plugin spec for the Coinbase Wallet MCP skill, so an assistant connected to a Coinbase Wallet can build a THORChain swap and get one approval for it. | Written to Coinbase's plugin spec. Blocked: see below. |
 | `smart-account-test-plan.md` | Five small tests on Base that decide whether a smart account (Coinbase Wallet, MetaMask Smart Account) can swap on THORChain safely, with what THORChain's code already shows. | Written. No test has been run. |
 | `server-changes.md` | Four proposed changes to the THORChain MCP server: a refund address on `prepare_swap`, a format check on the destination, a check of the memo it gets back, and a fixed router list. | Written against version 1.3.2. Code snippets not compiled. Not sent to the MCP team. |
+| `swap-site/` | A 21-line patch for swap.thorchain.org that checks the sending wallet for smart-contract code, the way the site already checks the receiving address, with a note explaining it. | Type-checked against `develop`. Not run in a browser. No pull request opened. |
 
 ## What blocks the Coinbase plugin
 
