@@ -1,7 +1,7 @@
 ---
 name: thorchain-swap-handoff
 description: Take a user who wants to swap on THORChain all the way to the approve screen in their own wallet, and check the swap before they see it. Use after the user has agreed to a price and wants to actually swap. Covers a wallet the agent can reach, a wallet it cannot reach, swaps that start from RUNE, paused chains, users with no connectable wallet, and agents with no live THORChain tools.
-version: 0.2.1
+version: 0.2.2
 license: MIT
 homepage: https://swap.thorchain.org
 tags: [thorchain, swap, wallet, approval, defi]
@@ -11,7 +11,7 @@ tags: [thorchain, swap, wallet, approval, defi]
 
 Use this skill when a user has decided to swap and the job is to get them to the approve screen in their own wallet with as little left to do as possible. The agent does every step except the approval. The user reads the screen and approves, or does not.
 
-Version 0.2.0 adds what two real swaps on December 17, 2026 showed: how to hand off a swap that starts from RUNE, what to do when a chain is paused, and the checks an agent can run itself. Version 0.2.1 adds what to do when the agent has no live THORChain tools, after a test in another assistant on December 18, 2026.
+Version 0.2.0 adds what two real swaps on December 17, 2026 showed: how to hand off a swap that starts from RUNE, what to do when a chain is paused, and the checks an agent can run itself. Version 0.2.1 adds what to do when the agent has no live THORChain tools, after a test in another assistant on December 18, 2026. Version 0.2.2 adds two small fixes from the same test: write the link out as plain text, and mention a second approval only when a token is being sold.
 
 This skill builds on `thorchain-swap-quotes` (pricing) and `thorchain-memoless-swap` (wallet-free swaps). The server is `https://mcp.thorchain.org/mcp`, no key needed.
 
@@ -83,6 +83,8 @@ https://swap.thorchain.org/sell-<FROM_ASSET>-buy-<TO_ASSET>?amount=<amount>
 
 The link never carries an address. Do not add one. The user pastes the destination on the site.
 
+Always write the link out in full as plain text the user can copy, even if you also show it as a button or a card. Some assistants open a button in a new window, and a browser can block that.
+
 Only ever send a user to `swap.thorchain.org` to approve. Never to another page, a copy, or a shortened link. If the user's wallet warns about a site, tell them to stop. Never tell a user to click past a wallet warning.
 
 ## Pick One Road
@@ -114,7 +116,7 @@ Give the user the swap link, then walk them through it:
 Things that stall people, worth saying up front:
 
 - **A Ledger talks to one page at a time.** Close other tabs and apps that use it, unlock it, and open the app for the chain being sold (the THORChain app for RUNE).
-- **A token swap asks twice:** first a permission for the exact amount, then the swap. The permission moves nothing.
+- **Selling a token such as USDC asks twice:** first a permission for the exact amount, then the swap. The permission moves nothing. Selling a chain's own coin, such as RUNE, BTC or ETH, asks once, so only mention a second approval when the user is selling a token.
 - **RUNE cannot be signed by an Ethereum wallet.** It needs a wallet that supports THORChain.
 
 ### Road C: no wallet that can connect
