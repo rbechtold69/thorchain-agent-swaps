@@ -1,7 +1,7 @@
 ---
 name: thorchain-swap-handoff
-description: Take a user who wants to swap on THORChain all the way to the approve screen in their own wallet, and check the swap before they see it. Use after the user has agreed to a price and wants to actually swap. Covers a wallet the agent can reach, a wallet it cannot reach, swaps that start from RUNE, paused chains, and users with no connectable wallet.
-version: 0.2.0
+description: Take a user who wants to swap on THORChain all the way to the approve screen in their own wallet, and check the swap before they see it. Use after the user has agreed to a price and wants to actually swap. Covers a wallet the agent can reach, a wallet it cannot reach, swaps that start from RUNE, paused chains, users with no connectable wallet, and agents with no live THORChain tools.
+version: 0.2.1
 license: MIT
 homepage: https://swap.thorchain.org
 tags: [thorchain, swap, wallet, approval, defi]
@@ -11,7 +11,7 @@ tags: [thorchain, swap, wallet, approval, defi]
 
 Use this skill when a user has decided to swap and the job is to get them to the approve screen in their own wallet with as little left to do as possible. The agent does every step except the approval. The user reads the screen and approves, or does not.
 
-Version 0.2.0 adds what two real swaps on December 17, 2026 showed: how to hand off a swap that starts from RUNE, what to do when a chain is paused, and the checks an agent can run itself.
+Version 0.2.0 adds what two real swaps on December 17, 2026 showed: how to hand off a swap that starts from RUNE, what to do when a chain is paused, and the checks an agent can run itself. Version 0.2.1 adds what to do when the agent has no live THORChain tools, after a test in another assistant on December 18, 2026.
 
 This skill builds on `thorchain-swap-quotes` (pricing) and `thorchain-memoless-swap` (wallet-free swaps). The server is `https://mcp.thorchain.org/mcp`, no key needed.
 
@@ -28,6 +28,18 @@ Do not use it for pricing questions. Use `quote_swap` for those.
 2. **Check the address is well formed.** An EVM address is exactly `0x` plus 40 hex characters. Reject anything else instead of passing it on.
 3. **Say which network the output arrives on.** USDC on Base and USDC on Ethereum are different assets. The network must match the wallet that receives it.
 4. **Ask which wallet holds the coin being sold.** The answer decides the road below. Tell the user it must be a wallet they control, not an exchange account.
+
+## If You Have No Live THORChain Tools
+
+Some assistants can read this skill but cannot call the server. Then you cannot price the swap, so do not try to.
+
+1. Say so in one line. Do not guess a price or an amount to sell.
+2. Still do everything in "Before You Build Anything".
+3. Give the swap link with the pair and no amount (see "The Swap Link"). The page opens with both coins already chosen. Never send the user to the site's front page to pick the coins by hand.
+4. Tell the user to type how much to sell in the Sell box. The site then shows what they would receive. The Buy box cannot be typed into, so never tell a user to enter the amount they want to receive. To land on a target such as $5, they raise or lower the Sell amount until the Buy figure is right.
+5. Carry on with Road B from step 2: connect the wallet, paste the destination, read the site's quote, approve.
+
+Skip Step 1 and the checks that need tools. The site's own quote is the one the user relies on.
 
 ## Step 1: Try `prepare_swap`
 
@@ -67,6 +79,7 @@ https://swap.thorchain.org/sell-<FROM_ASSET>-buy-<TO_ASSET>?amount=<amount>
 - Assets are written as the server writes them: `THOR.RUNE`, `BTC.BTC`, `BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913`.
 - `amount` is a plain decimal in the sell asset's own units: `11.8`, not base units.
 - Example: `https://swap.thorchain.org/sell-THOR.RUNE-buy-BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913?amount=11.8`
+- When you could not price the swap, leave `?amount=` off entirely. The pair still fills in: `https://swap.thorchain.org/sell-THOR.RUNE-buy-BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913`
 
 The link never carries an address. Do not add one. The user pastes the destination on the site.
 
