@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve a swap (prototype)</title>
+<meta name="robots" content="noindex">
+<style>
+:root { --bg:#f6f7f8; --card:#fff; --ink:#15181c; --muted:#5b6470; --line:#dfe3e8; --go:#0f8a5f; --bad:#b3261e; --warn:#8a5a00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0e1013; --card:#171a1f; --ink:#eef1f4; --muted:#9aa4b1; --line:#2a2f37; --go:#3ecf8e; --bad:#ff8a80; --warn:#f2c26b; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+main { max-width:520px; margin:0 auto; padding:24px 16px 48px; }
+.banner { border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:10px 14px; font-size:14px; margin-bottom:16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:16px; }
+h1 { font-size:20px; margin:0 0 4px; font-weight:600; }
+h2 { font-size:15px; margin:0 0 10px; font-weight:600; color:var(--muted); }
+p { margin:0 0 12px; }
+ul { list-style:none; margin:0; padding:0; }
+li { display:flex; justify-content:space-between; gap:16px; padding:8px 0; border-top:1px solid var(--line); font-size:15px; }
+li:first-child { border-top:0; }
+li span { color:var(--muted); flex:none; }
+li strong { font-weight:500; text-align:right; overflow-wrap:anywhere; }
+button { width:100%; border:0; border-radius:10px; padding:14px; font:inherit; font-weight:600; background:var(--go); color:#fff; cursor:pointer; margin-top:14px; }
+button:disabled { opacity:.45; cursor:not-allowed; }
+input { width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:inherit; font:inherit; }
+.status { font-size:14px; color:var(--muted); margin:14px 0 0; }
+.status.good { color:var(--go); } .status.bad { color:var(--bad); }
+.mono { font-family:ui-monospace,Menlo,monospace; font-size:13px; overflow-wrap:anywhere; }
+small { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="banner">Prototype for testing. This is not an official THORChain page. Your wallet may warn you about it, and you should not click past that warning. To swap, use swap.thorchain.org.</div>
+
+  <div class="card">
+    <h1>Approve a swap</h1>
+    <p id="ask">Reading the link...</p>
+    <ul id="estimate"></ul>
+    <button id="connect" disabled>Connect wallet</button>
+    <p class="status" id="status" role="status"></p>
+  </div>
+
+  <div class="card" id="destBox" hidden>
+    <h2>Where should it be paid?</h2>
+    <p><small>This page never takes a receiving address from a link. Type or paste your own.</small></p>
+    <input id="dest" autocomplete="off" spellcheck="false" aria-label="Receiving address">
+    <button id="destGo">Continue</button>
+  </div>
+
+  <div class="card" id="summaryBox" hidden>
+    <h2>Check this before you approve</h2>
+    <p class="mono">Wallet: <span id="account"></span></p>
+    <ul id="summary"></ul>
+    <button id="approve" disabled>Approve in wallet</button>
+  </div>
+
+  <div class="card" id="doneBox" hidden>
+    <h2>Transaction ID</h2>
+    <p class="mono" id="hash"></p>
+  </div>
+
+  <p><small>How it works: the link carries the pair and the amount only. Your wallet supplies your address. The page asks THORChain for the swap, checks the deposit address against independent THORChain nodes run by other companies, and then asks your wallet to approve. This page never sees a private key.</small></p>
+</main>
+<script src="tx.js?v=3"></script>
+<script src="app.js?v=5"></script>
+</body>
+</html>

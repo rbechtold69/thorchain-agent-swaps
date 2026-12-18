@@ -2,7 +2,7 @@
 
 A prototype for testing. This is not an official THORChain product.
 
-**Do not connect a real wallet to the hosted page.** MetaMask shows a phishing warning for it, because it is a new page on an address MetaMask does not know. That warning is correct behaviour and should not be clicked through. The page is checked with a stand-in wallet that can read but never send (`v2/flow-test.js`). Real test swaps were run on swap.thorchain.org.
+**The hosted page is offline.** It was taken down on December 18, 2026, after MetaMask showed a phishing warning for it. MetaMask did that because it was a new page on an address MetaMask does not know, which is correct behaviour and should never be clicked through. The address now shows a short notice that points to swap.thorchain.org. The page's code is kept here as `page.html.txt` and `v2/page.html.txt`, which a browser shows as text and does not run. To run it on your own computer, copy one to `page.html` and open it from a local web server. It is checked with a stand-in wallet that can read but never send (`v2/flow-test.js`). Real test swaps were run on swap.thorchain.org.
 
 ## What it shows
 
@@ -20,11 +20,11 @@ A person asks their AI agent for a swap. The agent hands back one link. The link
 
 ## Link format
 
-    index.html?from=BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913&to=BASE.ETH&amount=5
+    page.html?from=BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913&to=BASE.ETH&amount=5
 
 ## Files
 
-- `index.html`: the page
+- `page.html.txt`: the page, kept as text
 - `app.js`: the flow (price, connect, prepare, check, approve)
 - `tx.js`: builds the two wallet transactions
 - `test.js`: checks `tx.js` against transactions built by THORChain's own MCP server (`node test.js`)
@@ -33,7 +33,7 @@ A person asks their AI agent for a swap. The agent hands back one link. The link
 
 `v2/` is the same page with two additions: it asks for the wallet as soon as the price has loaded, and on a phone with no wallet in the browser it offers a link that reopens the page inside the MetaMask app. Every safety rule above is unchanged, and it shares `tx.js` with version 1.
 
-    v2/index.html?from=BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913&to=BASE.ETH&amount=5
+    v2/page.html?from=BASE.USDC-0X833589FCD6EDB6E08F4C7C32D4F71B54BDA02913&to=BASE.ETH&amount=5
 
 - `v2/links.js`: builds the wallet-app link from the pair and amount only (`node v2/test.js`)
 - `v2/flow-test.js`: runs the whole page with a stand-in wallet that cannot send (`npm install jsdom`, then `node v2/flow-test.js`)

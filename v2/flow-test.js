@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert')
 const { JSDOM } = require('jsdom')
 const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8')
-const html = read('index.html')
+const html = read('page.html.txt')
   .replace('<script src="../tx.js?v=3"></script>', () => `<script>${read('../tx.js')}</script>`)
   .replace('<script src="links.js?v=1"></script>', () => `<script>${read('links.js')}</script>`)
   .replace('<script src="app.js?v=1"></script>', () => `<script>${read('app.js')}</script>`)
