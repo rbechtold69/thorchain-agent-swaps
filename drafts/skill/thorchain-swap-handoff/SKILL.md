@@ -1,7 +1,7 @@
 ---
 name: thorchain-swap-handoff
 description: Take a user who wants to swap on THORChain all the way to the approve screen in their own wallet, and check the swap before they see it. Use after the user has agreed to a price and wants to actually swap. Covers a wallet the agent can reach, a wallet it cannot reach, swaps that start from RUNE, paused chains, users with no connectable wallet, and agents with no live THORChain tools.
-version: 0.2.2
+version: 0.2.3
 license: MIT
 homepage: https://swap.thorchain.org
 tags: [thorchain, swap, wallet, approval, defi]
@@ -11,7 +11,7 @@ tags: [thorchain, swap, wallet, approval, defi]
 
 Use this skill when a user has decided to swap and the job is to get them to the approve screen in their own wallet with as little left to do as possible. The agent does every step except the approval. The user reads the screen and approves, or does not.
 
-Version 0.2.0 adds what two real swaps on December 17, 2026 showed: how to hand off a swap that starts from RUNE, what to do when a chain is paused, and the checks an agent can run itself. Version 0.2.1 adds what to do when the agent has no live THORChain tools, after a test in another assistant on December 18, 2026. Version 0.2.2 adds two small fixes from the same test: write the link out as plain text, and mention a second approval only when a token is being sold.
+Version 0.2.0 adds what two real swaps on December 17, 2026 showed: how to hand off a swap that starts from RUNE, what to do when a chain is paused, and the checks an agent can run itself. Version 0.2.1 adds what to do when the agent has no live THORChain tools, after a test in another assistant on December 18, 2026. Version 0.2.2 adds two small fixes from the same test: write the link out as plain text, and mention a second approval only when a token is being sold. Version 0.2.3 catches up with server 1.4.0, which prepares swaps that start from RUNE, and explains the swap site's address box, after a $5 test swap on December 30, 2026.
 
 This skill builds on `thorchain-swap-quotes` (pricing) and `thorchain-memoless-swap` (wallet-free swaps). The server is `https://mcp.thorchain.org/mcp`, no key needed.
 
@@ -59,12 +59,13 @@ Skip Step 1 and the checks that need tools. The site's own quote is the one the 
 
 When it works, the result holds `summary`, `expected_out`, `min_received`, `fees.total_bps`, `expires_in_seconds`, `warnings` (show every one), `transactions` for swaps from Ethereum, Base, Avalanche or BNB Chain, and `swap_url`. It never moves funds.
 
-When it refuses, read why. Two refusals do not mean the swap is impossible:
+**Swaps that start from RUNE** come back with `deposit_type` set to `thorchain_deposit`, no address to send to and no `transactions`. That is correct: RUNE is deposited on THORChain itself, never sent to an address. Use Road B with the `swap_url` the server returns.
+
+When it refuses, read why. One refusal does not mean the swap is impossible:
 
 | Refusal | What it means | What to do |
 | --- | --- | --- |
-| "no inbound address for THOR.RUNE" (or another THOR asset) | The server cannot prepare swaps that start from RUNE yet. Nothing is halted. | Price it with `quote_swap`, then use Road B with a link you build (below). |
-| "Trading on X is paused" | THORChain's own route is closed for now. | Tell the user it is paused on THORChain. Offer the swap site link: the site may route through another provider, with its own quote and its own terms. Do not call that route THORChain's. |
+| "Trading on X is paused" | THORChain's own route is closed for now. | Tell the user it is paused on THORChain. Offer the swap site link in the refusal, unchanged: the site may route through another provider, with its own quote and its own terms. Do not call that route THORChain's. |
 
 **Never hand a `quote_swap` memo to a wallet.** A quote's memo can come back with no minimum amount, which means no price protection. A quote is for pricing only.
 
@@ -109,7 +110,7 @@ Give the user the swap link, then walk them through it:
 
 1. Open the link. The pair and amount are already filled in.
 2. Connect the wallet that holds the coin being sold. On the site, pick the chain first; the list then shows which wallets can sign on it. Hardware wallets are under their own heading.
-3. Paste the destination they confirmed with you and check it on the site.
+3. Paste the destination they confirmed with you and check it on the site. The box asks for an address on the receiving chain "or THORName", for example "Base address or THORName". Tell the user before they get there: paste the address and ignore the THORName part. A THORName is an optional nickname for an address, and they do not need one.
 4. Read the site's quote. It is the one that counts, and it should be close to the price you gave.
 5. Approve in the wallet, checking the address shown there matches.
 
@@ -125,7 +126,7 @@ Exchange account, a hardware wallet with no browser connection, or the user does
 
 ## Check Before The User Sees It
 
-Run these on anything `prepare_swap` returns before passing it on. Stop and tell the user if any fails.
+Run these on anything `prepare_swap` returns before passing it on. Stop and tell the user if any fails. A swap that starts from RUNE has no router, deposit address or permission, so checks 3 to 5 do not apply to it. Run the others, and use `get_inbound_addresses` to confirm the receiving chain is not halted or paused.
 
 1. **It pays the right address.** The memo is `=:<asset>:<destination>:<minimum>:...`. The destination in it must be the address the user confirmed.
 2. **It has a minimum.** The fourth field must be a number. An empty field means no price protection.
